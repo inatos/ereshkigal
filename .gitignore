@@ -8,7 +8,7 @@ models/
 .env
 .venv/
 **/.venv/
-.venv-semif/
+.venv-semif
 node_modules/
 **/node_modules/
 vendor/SemIf-OpenJev/
