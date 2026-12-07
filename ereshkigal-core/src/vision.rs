@@ -120,7 +120,7 @@ pub fn render_visual_prompt(row: &DecisionRow, n_images: usize) -> Result<String
 /// at the final assistant readout token. Returns `(vocab_logits, total_tokens, prompt_sha256)`.
 pub fn eval_visual_vocab_with_ctx(
     engine: &mut EngineOwned,
-    vctx: &VisionContext,
+    vctx: &mut VisionContext,
     png_paths: &[&Path],
     row: &DecisionRow,
 ) -> Result<(Vec<f32>, usize, String)> {
@@ -172,8 +172,16 @@ pub fn eval_visual_vocab_with_ctx(
 
     engine.clear();
     let n_batch = engine.n_batch().max(1) as i32;
+    // llama-cpp-2 ≥0.1.161: mtmd_helper_eval_chunks needs &mut MtmdContext + &mut LlamaContext.
     chunks
-        .eval_chunks(&vctx.ctx, engine.llama_context(), 0, 0, n_batch, true)
+        .eval_chunks(
+            &mut vctx.ctx,
+            engine.llama_context_mut(),
+            0,
+            0,
+            n_batch,
+            true,
+        )
         .map_err(|e| Error::Engine(format!("mtmd eval_chunks failed: {e}; abstain to text")))?;
 
     let vocab = engine.last_vocab_logits()?;
@@ -183,7 +191,7 @@ pub fn eval_visual_vocab_with_ctx(
 /// Extract option letter logits (`A..=P`) from a pre-loaded [`VisionContext`].
 pub fn score_visual_logits_with_ctx(
     engine: &mut EngineOwned,
-    vctx: &VisionContext,
+    vctx: &mut VisionContext,
     png_paths: &[&Path],
     row: &DecisionRow,
 ) -> Result<Vec<f32>> {
@@ -238,8 +246,8 @@ pub fn score_visual_logits(
             "no text GGUF engine loaded for mtmd vision; abstain to text".into(),
         ));
     };
-    let vctx = VisionContext::load(cfg, engine)?;
-    score_visual_logits_with_ctx(engine, &vctx, png_paths, row)
+    let mut vctx = VisionContext::load(cfg, engine)?;
+    score_visual_logits_with_ctx(engine, &mut vctx, png_paths, row)
 }
 
 #[cfg(test)]

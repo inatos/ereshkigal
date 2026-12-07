@@ -10,18 +10,59 @@
     "file": "Qwen3.5-4B-Q4_K_M.gguf",
     "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
     "bytes": 2740937888,
-    "notes": "Bakeoff winner by balanced accuracy on authored144: unsloth-qwen35-4b-q4km BA=0.8556"
+    "notes": "Bakeoff winner by balanced accuracy on authored144: unsloth-qwen35-4b-q4km BA=0.8556. Keep Qwen3-0.6B-Q8_0 for LoRA adapters / CI smoke."
+  },
+  "mmproj": {
+    "notes": "Qwen3.5 ships a separate CLIP projector (`mmproj-F16.gguf`) per dense size. Match projector to the text GGUF family (0.8B mmproj ≠ 4B mmproj). Wire via `ereshkigal serve --mmproj` / `ERESHKIGAL_MMPROJ` / Wordkeep `semif.mmproj`. Missing weights → abstain to text SoT.",
+    "candidates": [
+      {
+        "id": "unsloth-qwen35-0.8b-mmproj-f16",
+        "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+        "file": "mmproj-F16.gguf",
+        "pairs_with": ["unsloth-qwen35-0.8b-q8", "unsloth-qwen35-0.8b-ud-q4kxl"]
+      },
+      {
+        "id": "unsloth-qwen35-4b-mmproj-f16",
+        "repo": "unsloth/Qwen3.5-4B-GGUF",
+        "file": "mmproj-F16.gguf",
+        "pairs_with": ["unsloth-qwen35-4b-q4km", "unsloth-qwen35-4b-ud-q4kxl", "bartowski-qwen35-4b-q4km"]
+      }
+    ]
   },
   "bakeoff_candidates": [
     {
+      "id": "unsloth-qwen35-0.8b-q8",
+      "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+      "file": "Qwen3.5-0.8B-Q8_0.gguf",
+      "mmproj": "mmproj-F16.gguf",
+      "notes": "Sub-1B draft / visual_logits candidate; prefer Q8_0 over aggressive 4-bit at this size."
+    },
+    {
+      "id": "unsloth-qwen35-0.8b-ud-q4kxl",
+      "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+      "file": "Qwen3.5-0.8B-UD-Q4_K_XL.gguf",
+      "mmproj": "mmproj-F16.gguf",
+      "notes": "Dynamic 4-bit XL bakeoff peer for 0.8B; pair with same-repo mmproj-F16.gguf."
+    },
+    {
       "id": "unsloth-qwen35-4b-q4km",
       "repo": "unsloth/Qwen3.5-4B-GGUF",
-      "file": "Qwen3.5-4B-Q4_K_M.gguf"
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "mmproj": "mmproj-F16.gguf"
+    },
+    {
+      "id": "unsloth-qwen35-4b-ud-q4kxl",
+      "repo": "unsloth/Qwen3.5-4B-GGUF",
+      "file": "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+      "mmproj": "mmproj-F16.gguf",
+      "notes": "Dynamic 4-bit XL peer vs pinned Q4_K_M; pair with same-repo mmproj-F16.gguf."
     },
     {
       "id": "bartowski-qwen35-4b-q4km",
       "repo": "bartowski/Qwen_Qwen3.5-4B-GGUF",
-      "file": "Qwen_Qwen3.5-4B-Q4_K_M.gguf"
+      "file": "Qwen_Qwen3.5-4B-Q4_K_M.gguf",
+      "mmproj": "mmproj-F16.gguf",
+      "notes": "Text bakeoff peer; for vision use unsloth 4B mmproj-F16.gguf (bartowski repo may omit mmproj)."
     }
   ],
   "serving": {
@@ -31,7 +72,7 @@
       "shared"
     ],
     "backend": "llamacpp",
-    "max_prompt_tokens": 4096,
+    "max_prompt_tokens": 8192,
     "decode_chunk": 512
   }
 }

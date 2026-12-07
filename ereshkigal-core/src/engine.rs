@@ -20,8 +20,9 @@ const DECODE_CHUNK: usize = 512;
 /// Per-seq suffix KV headroom beyond the shared prefix. Option labels in
 /// Wordkeep `semantic_decide` / adaptive decrees routinely exceed 64 tokens
 /// (criteria + rationale); undersizing here surfaces as llama.cpp
-/// `NoKvCacheSlot` and forces heuristic fallback.
-pub const DEFAULT_MAX_SUFFIX_TOKENS: u32 = 256;
+/// `NoKvCacheSlot` and forces heuristic fallback. Raised from 256 → 512 after
+/// long batch-state probes tripped Decode Error 1 on Myridos (2026-11).
+pub const DEFAULT_MAX_SUFFIX_TOKENS: u32 = 512;
 
 /// llama.cpp allows one `llama_backend_init` per process. Wordkeep tandem (GPU
 /// draft + CPU draft) and draft+verify need multiple models, so we leak the
@@ -90,7 +91,10 @@ impl EngineOwned {
         let model_params = pin!(model_params);
         let model = LlamaModel::load_from_file(backend, &cfg.gguf, &model_params)
             .map_err(|e| Error::Engine(format!("load GGUF: {e}")))?;
-        let model: &'static LlamaModel = Box::leak(Box::new(model));
+        // llama-cpp-2 ≥0.1.161: `lora_adapter_init` takes `&mut self`. Init the
+        // adapter on a leaked `&mut` before creating the context, then demote to
+        // `&'static LlamaModel` for the rest of the process lifetime.
+        let model_mut: &'static mut LlamaModel = Box::leak(Box::new(model));
 
         let n_seq_max = cfg.n_seq_max.max(1);
         // Parallel suffix decode needs prefix + n_seq_max * suffix headroom (NoKvCacheSlot).
@@ -107,23 +111,31 @@ impl EngineOwned {
             ctx_params = ctx_params.with_pooling_type(LlamaPoolingType::None);
         }
 
-        let ctx = model
+        let pending_adapter = if let Some(adapter_path) = &cfg.adapter {
+            Some(
+                model_mut
+                    .lora_adapter_init(adapter_path)
+                    .map_err(|e| Error::Engine(format!("lora_adapter_init: {e}")))?,
+            )
+        } else {
+            None
+        };
+
+        let mut ctx = model_mut
             .new_context(backend, ctx_params)
             .map_err(|e| Error::Engine(format!("create context: {e}")))?;
 
-        if let Some(adapter_path) = &cfg.adapter {
+        if let Some(mut adapter) = pending_adapter {
             let scale = if cfg.adapter_scale.is_finite() && cfg.adapter_scale > 0.0 {
                 cfg.adapter_scale
             } else {
                 1.0
             };
-            let mut adapter = model
-                .lora_adapter_init(adapter_path)
-                .map_err(|e| Error::Engine(format!("lora_adapter_init: {e}")))?;
             ctx.lora_adapter_set(&mut adapter, scale)
                 .map_err(|e| Error::Engine(format!("lora_adapter_set: {e}")))?;
             Box::leak(Box::new(adapter));
         }
+        let model: &'static LlamaModel = model_mut;
 
         verify_vocab_agreement(&tokenizer, model)?;
 
@@ -434,6 +446,11 @@ impl EngineOwned {
     #[cfg(feature = "vision")]
     pub(crate) fn llama_context(&self) -> &LlamaContext<'static> {
         &self.ctx
+    }
+
+    #[cfg(feature = "vision")]
+    pub(crate) fn llama_context_mut(&mut self) -> &mut LlamaContext<'static> {
+        &mut self.ctx
     }
 
     #[cfg(feature = "vision")]

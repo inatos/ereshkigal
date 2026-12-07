@@ -95,24 +95,60 @@ impl Engine {
     }
 }
 
+/// Keep needle order in sync with `ereshkigal/src/cli.rs` TOKENIZER_FAMILY_TABLE.
 fn tokenizer_for_gguf(gguf: &str) -> (String, String) {
     let name = gguf.to_ascii_lowercase();
-    if name.contains("gemma") {
+    let table: &[(&str, &str, &str)] = &[
         (
-            "google/gemma-4-12B-it".into(),
-            "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7".into(),
-        )
-    } else if name.contains("0.6b") || name.contains("0_6b") {
+            "gemma",
+            "google/gemma-4-12B-it",
+            "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7",
+        ),
         (
-            "Qwen/Qwen3-0.6B".into(),
-            "c1899de289a04d12100db370d81485cdf75e47ca".into(),
-        )
-    } else {
+            "0.8b",
+            "Qwen/Qwen3.5-0.8B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
         (
-            "Qwen/Qwen3.5-4B".into(),
-            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a".into(),
-        )
+            "0_8b",
+            "Qwen/Qwen3.5-0.8B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
+        (
+            "0.6b",
+            "Qwen/Qwen3-0.6B",
+            "c1899de289a04d12100db370d81485cdf75e47ca",
+        ),
+        (
+            "0_6b",
+            "Qwen/Qwen3-0.6B",
+            "c1899de289a04d12100db370d81485cdf75e47ca",
+        ),
+        (
+            "qwen3.5",
+            "Qwen/Qwen3.5-4B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
+        (
+            "qwen3_5",
+            "Qwen/Qwen3.5-4B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
+        (
+            "qwen35",
+            "Qwen/Qwen3.5-4B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
+    ];
+    for (needle, src, rev) in table {
+        if name.contains(needle) {
+            return ((*src).into(), (*rev).into());
+        }
     }
+    (
+        "Qwen/Qwen3.5-4B".into(),
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a".into(),
+    )
 }
 
 fn pythonize_any(obj: &Bound<'_, PyAny>) -> PyResult<Value> {

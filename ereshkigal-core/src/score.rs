@@ -199,7 +199,7 @@ impl Scorer {
     #[cfg(feature = "vision")]
     pub fn score_visual(
         &mut self,
-        vctx: &crate::vision::VisionContext,
+        vctx: &mut crate::vision::VisionContext,
         png_paths: &[&std::path::Path],
         row: &DecisionRow,
     ) -> Result<ScoreResult> {

@@ -31,7 +31,11 @@ wasm-bindgen = "0.2"
 serde-wasm-bindgen = "0.6"
 console_error_panic_hook = "0.1"
 hf-hub = { version = "0.4", default-features = true }
-llama-cpp-2 = "0.1.158"
+# 0.1.161 (2026-11-03) is the latest crates.io pin before llama.cpp v1.0.0
+# (2026-11-13). Track utilityai/llama-cpp-rs for the post-v1.0.0 cut that
+# exposes Vulkan prefill FlashAttention, shared mtmd buffers, and host-memory
+# MoE cache (moe_cache_size). Until then, 0.1.161 is the safe bump.
+llama-cpp-2 = "0.1.161"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"

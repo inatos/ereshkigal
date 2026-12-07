@@ -95,7 +95,11 @@ enum Cmd {
         adapter: Option<PathBuf>,
         #[arg(long)]
         adapter_scale: Option<f32>,
-        #[arg(long)]
+        /// Multimodal projector GGUF (`mmproj-F16.gguf` from matching unsloth
+        /// Qwen3.5-*-GGUF repo). Sets `ERESHKIGAL_MMPROJ`. Requires `--features
+        /// vision` (`ereshkigal-core/vision` → `llama-cpp-2/mtmd`). Missing
+        /// weights abstain visual score methods to text SoT.
+        #[arg(long, env = "ERESHKIGAL_MMPROJ")]
         mmproj: Option<PathBuf>,
         #[arg(long)]
         cosine_head: Option<PathBuf>,
@@ -436,31 +440,73 @@ fn load_manifest() -> Result<ereshkigal_core::pkg::Manifest> {
     ereshkigal_core::pkg::Manifest::load("Ereshkigal.toml").map_err(Into::into)
 }
 
+/// HF tokenizer pins keyed by GGUF family substrings (first match wins).
+/// Wrong pin → "The GGUF vocabulary disagrees with the reference tokenizer"
+/// at EngineOwned::load. Keep in sync with `ereshkigal-py` `tokenizer_for_gguf`.
+const TOKENIZER_FAMILY_TABLE: &[(&str, &str, &str)] = &[
+    // Gemma 4 (base, QAT, PEFT student, 26B-A4B) — local Myridos HF snapshot rev.
+    (
+        "gemma",
+        "google/gemma-4-12B-it",
+        "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7",
+    ),
+    // Qwen3.5-0.8B before generic "0.8" / "qwen3.5" fallbacks.
+    (
+        "0.8b",
+        "Qwen/Qwen3.5-0.8B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+    (
+        "0_8b",
+        "Qwen/Qwen3.5-0.8B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+    // Legacy smoke GGUF — must beat the Qwen3.5 default.
+    (
+        "0.6b",
+        "Qwen/Qwen3-0.6B",
+        "c1899de289a04d12100db370d81485cdf75e47ca",
+    ),
+    (
+        "0_6b",
+        "Qwen/Qwen3-0.6B",
+        "c1899de289a04d12100db370d81485cdf75e47ca",
+    ),
+    // Qwen3.5 dense family (2B / 4B / 9B / 27B) share the 4B tokenizer pin.
+    (
+        "qwen3.5",
+        "Qwen/Qwen3.5-4B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+    (
+        "qwen3_5",
+        "Qwen/Qwen3.5-4B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+    (
+        "qwen35",
+        "Qwen/Qwen3.5-4B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+];
+
+const TOKENIZER_DEFAULT: (&str, &str) = (
+    "Qwen/Qwen3.5-4B",
+    "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+);
+
 fn tokenizer_for_gguf(gguf: &Path) -> (String, String) {
     let name = gguf
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    // Match HF reference tokenizer to the GGUF family. Wrong pin →
-    // "The GGUF vocabulary disagrees with the reference tokenizer" at EngineOwned::load.
-    if name.contains("gemma") {
-        (
-            "google/gemma-4-12B-it".into(),
-            // Local HF hub snapshot on Myridos (models--google--gemma-4-12B-it).
-            "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7".into(),
-        )
-    } else if name.contains("0.6b") || name.contains("0_6b") {
-        (
-            "Qwen/Qwen3-0.6B".into(),
-            "c1899de289a04d12100db370d81485cdf75e47ca".into(),
-        )
-    } else {
-        (
-            "Qwen/Qwen3.5-4B".into(),
-            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a".into(),
-        )
+    for (needle, src, rev) in TOKENIZER_FAMILY_TABLE {
+        if name.contains(needle) {
+            return ((*src).into(), (*rev).into());
+        }
     }
+    (TOKENIZER_DEFAULT.0.into(), TOKENIZER_DEFAULT.1.into())
 }
 
 pub(crate) fn load_runtime(gguf: Option<PathBuf>, adapter: Option<PathBuf>) -> Result<Runtime> {
@@ -483,10 +529,12 @@ pub(crate) fn load_runtime(gguf: Option<PathBuf>, adapter: Option<PathBuf>) -> R
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
+    // Default 8192 (was 4096): long Wordkeep `semantic_decide` batch states
+    // were tripping llama.cpp `NoKvCacheSlot` → heuristic fallback on Myridos.
     let max_prompt_tokens = std::env::var("ERESHKIGAL_MAX_PROMPT_TOKENS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(4096usize);
+        .unwrap_or(8192usize);
     let n_seq_max = std::env::var("ERESHKIGAL_N_SEQ_MAX")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -914,6 +962,25 @@ mod tokenizer_for_gguf_tests {
         let (src, rev) = tokenizer_for_gguf(Path::new("Qwen3-0.6B-Q8_0.gguf"));
         assert_eq!(src, "Qwen/Qwen3-0.6B");
         assert_eq!(rev, "c1899de289a04d12100db370d81485cdf75e47ca");
+    }
+
+    #[test]
+    fn qwen35_0_8b_pins_qwen35_family() {
+        let (src, rev) = tokenizer_for_gguf(Path::new("Qwen3.5-0.8B-Q8_0.gguf"));
+        assert_eq!(src, "Qwen/Qwen3.5-0.8B");
+        assert_eq!(rev, "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a");
+    }
+
+    #[test]
+    fn qwen35_9b_pins_qwen35_4b_tokenizer() {
+        let (src, _) = tokenizer_for_gguf(Path::new("Qwen3.5-9B-Q6_K.gguf"));
+        assert_eq!(src, "Qwen/Qwen3.5-4B");
+    }
+
+    #[test]
+    fn gemma_26b_a4b_still_pins_gemma4() {
+        let (src, _) = tokenizer_for_gguf(Path::new("gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"));
+        assert_eq!(src, "google/gemma-4-12B-it");
     }
 }
 

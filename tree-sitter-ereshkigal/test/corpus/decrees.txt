@@ -1,0 +1,17 @@
+==================
+minimal decree
+==================
+
+recipe direct-options-v1
+decree deploy_ok "Did it succeed?" {
+  yes "yes"
+  no "no"
+}
+
+---
+
+(source_file
+  (recipe (ident))
+  (decree (ident) (string)
+    (decree_item (ident) (string))
+    (decree_item (ident) (string))))

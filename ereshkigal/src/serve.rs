@@ -815,7 +815,7 @@ fn score_visual_row(
         cfg.n_threads = rt.scorer.meta().threads.max(1);
         *guard = Some(rt.scorer.load_vision(&cfg).map_err(|e| e.to_string()));
     }
-    let vctx = match guard.as_ref().expect("vision_ctx populated") {
+    let vctx = match guard.as_mut().expect("vision_ctx populated") {
         Ok(v) => v,
         Err(e) => return Err(e.clone()),
     };
