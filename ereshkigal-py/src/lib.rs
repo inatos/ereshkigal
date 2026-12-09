@@ -104,6 +104,22 @@ fn tokenizer_for_gguf(gguf: &str) -> (String, String) {
             "google/gemma-4-12B-it",
             "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7",
         ),
+        // Qwen4 ahead of Qwen3.5 (shared 248320 BPE; qwen4exp needs llama-cpp-2 > 0.1.161).
+        (
+            "qwen4-27b",
+            "Qwen/Qwen3.5-4B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
+        (
+            "qwen4_27b",
+            "Qwen/Qwen3.5-4B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
+        (
+            "qwen4",
+            "Qwen/Qwen3.5-4B",
+            "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+        ),
         (
             "0.8b",
             "Qwen/Qwen3.5-0.8B",

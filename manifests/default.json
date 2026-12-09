@@ -74,5 +74,15 @@
     "backend": "llamacpp",
     "max_prompt_tokens": 8192,
     "decode_chunk": 512
+  },
+  "qwen4_frontier_teacher": {
+    "status": "prep_and_teacher_lane",
+    "notes": "Official open-weight Qwen4-35B-A3B (Apache-2.0). Shared 248320 BPE vocab with Qwen3.5; Qwen4Tokenizer. In-process qwen4exp needs llama-cpp-2 wrapping llama.cpp v1.1.1+ (post-0.1.161). Until then: HTTP teacher via ERESHKIGAL_QWEN4_URL (llama-server / Ollama). Qwen3-0.6B LoRA + Qwen3.5-4B remain SemIf SoT.",
+    "tokenizer_family": "Qwen4Tokenizer",
+    "shared_bpe_vocab": 248320,
+    "chat_template_forward": "qwen4_effort_off",
+    "placeholder_slots": ["qwen4-35b-a3b", "qwen4-27b"],
+    "llama_cpp_2_tracking": "0.1.161 lacks qwen4exp; track crates.io post-v1.1.1",
+    "http_env": "ERESHKIGAL_QWEN4_URL"
   }
 }

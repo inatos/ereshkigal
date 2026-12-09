@@ -450,6 +450,23 @@ const TOKENIZER_FAMILY_TABLE: &[(&str, &str, &str)] = &[
         "google/gemma-4-12B-it",
         "707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7",
     ),
+    // Qwen4 (35B-A3B official + 27B placeholder) — shared 248320 BPE with Qwen3.5.
+    // Must beat generic "qwen3.5" / default. In-process qwen4exp needs llama-cpp-2 > 0.1.161.
+    (
+        "qwen4-27b",
+        "Qwen/Qwen3.5-4B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+    (
+        "qwen4_27b",
+        "Qwen/Qwen3.5-4B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
+    (
+        "qwen4",
+        "Qwen/Qwen3.5-4B",
+        "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ),
     // Qwen3.5-0.8B before generic "0.8" / "qwen3.5" fallbacks.
     (
         "0.8b",
@@ -501,6 +518,13 @@ fn tokenizer_for_gguf(gguf: &Path) -> (String, String) {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    if name.contains("qwen4") {
+        eprintln!(
+            "[ereshkigal] qwen4 GGUF detected ({name}): tokenizer pin uses shared Qwen3.5 248320 BPE; \
+             in-process qwen4exp requires llama-cpp-2 > 0.1.161 — prefer HTTP teacher lane \
+             (ERESHKIGAL_QWEN4_URL / llama-server v1.1.1+)"
+        );
+    }
     for (needle, src, rev) in TOKENIZER_FAMILY_TABLE {
         if name.contains(needle) {
             return ((*src).into(), (*rev).into());
@@ -981,6 +1005,15 @@ mod tokenizer_for_gguf_tests {
     fn gemma_26b_a4b_still_pins_gemma4() {
         let (src, _) = tokenizer_for_gguf(Path::new("gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"));
         assert_eq!(src, "google/gemma-4-12B-it");
+    }
+
+    #[test]
+    fn qwen4_pins_shared_qwen35_bpe_ahead_of_fallback() {
+        let (src, rev) = tokenizer_for_gguf(Path::new("Qwen4-35B-A3B-UD-IQ4_XS.gguf"));
+        assert_eq!(src, "Qwen/Qwen3.5-4B");
+        assert_eq!(rev, "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a");
+        let (src27, _) = tokenizer_for_gguf(Path::new("Qwen4-27B-placeholder-Q4_K_M.gguf"));
+        assert_eq!(src27, "Qwen/Qwen3.5-4B");
     }
 }
 

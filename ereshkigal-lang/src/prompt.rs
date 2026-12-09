@@ -132,6 +132,28 @@ pub fn render_qwen3_thinking_off(messages: &[(String, String)]) -> Result<String
     ))
 }
 
+/// Forward-compatible Qwen4 `reasoning_effort=off` recipe.
+///
+/// Prepends a system fence (`Reasoning effort is set to off.`) then the SemIf
+/// system+user turns. Does **not** change `direct-options-v1` hashes — callers
+/// opt in explicitly once `llama-cpp-2` wraps llama.cpp v1.1.1+ or a smaller
+/// Qwen4 checkpoint lands for in-process SemIf.
+pub fn render_qwen4_effort_off(messages: &[(String, String)]) -> Result<String> {
+    if messages.len() != 2 || messages[0].0 != "system" || messages[1].0 != "user" {
+        return Err(Error::Validation(
+            "qwen4_effort_off expects [system, user]".into(),
+        ));
+    }
+    let system = messages[0].1.trim();
+    let user = messages[1].1.trim();
+    Ok(format!(
+        "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n\
+         <|im_start|>system\n{system}<|im_end|>\n\
+         <|im_start|>user\n{user}<|im_end|>\n\
+         <|im_start|>assistant\n"
+    ))
+}
+
 pub fn render_prompt(row: &DecisionRow) -> Result<String> {
     render_prompt_version(row, PROMPT_VERSION)
 }
@@ -483,6 +505,26 @@ mod tests {
             "7ac35785358f0c656eeb741ca0a51f03e0133753a71e2879a18ad0ab56d0c024"
         );
         assert!(prompt.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+    }
+
+    #[test]
+    fn qwen4_effort_off_recipe_is_opt_in_and_stable() {
+        let messages = vec![
+            ("system".into(), "You score options.".into()),
+            ("user".into(), "{\"evidence\": \"x\"}".into()),
+        ];
+        let prompt = render_qwen4_effort_off(&messages).unwrap();
+        assert!(prompt.starts_with(
+            "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n"
+        ));
+        assert!(prompt.contains("<|im_start|>system\nYou score options."));
+        assert!(prompt.ends_with("<|im_start|>assistant\n"));
+        // Must not mutate the direct-options-v1 hash path.
+        let direct = render_prompt(&support_row()).unwrap();
+        assert_eq!(
+            digest(&direct),
+            "7ac35785358f0c656eeb741ca0a51f03e0133753a71e2879a18ad0ab56d0c024"
+        );
     }
 
     #[test]
